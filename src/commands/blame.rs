@@ -18,7 +18,8 @@ pub fn run(file: &str, name: &str, _commit: Option<&str>) -> Result<String, Blam
     let repo = GitRepo::open(Path::new("."))?;
     let db = Database::new(Path::new(".semver-agent.db"))?;
 
-    let history = db.get_entity_history(file, name)?;
+    let normalized_file = file.replace('\\', "/");
+    let history = db.get_entity_history(&normalized_file, name)?;
     if history.is_empty() {
         return Err(BlameError::NotFound { file: file.to_string(), name: name.to_string() });
     }

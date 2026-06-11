@@ -18,9 +18,10 @@ pub fn run(file: &str, name: &str) -> Result<String, ImpactError> {
     let state = db.get_repo_state("last_commit")?
         .ok_or_else(|| ImpactError::NotFound("No indexed state found. Run `semver-agent scan` first.".to_string()))?;
 
+    let normalized_file = file.replace('\\', "/");
     let entities = db.get_entities_at_commit(&state)?;
     let changed_entity = entities.iter()
-        .find(|e| e.file_path == file && e.entity_name == name)
+        .find(|e| e.file_path == normalized_file && e.entity_name == name)
         .ok_or_else(|| ImpactError::NotFound(format!("{}:{} not found in index", file, name)))?
         .clone();
 

@@ -47,6 +47,7 @@ impl Scanner {
             let relative = path.strip_prefix(dir)
                 .unwrap_or(path)
                 .to_string_lossy()
+                .replace('\\', "/")
                 .to_string();
 
             let language = match detect_language(&relative) {
