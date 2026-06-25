@@ -55,7 +55,7 @@ impl ImpactAnalyzer {
             if entity_mod == dep_file || entity_mod.to_lowercase().contains(&dep_file.to_lowercase()) {
                 Some(RelationType::Imports)
             } else {
-                Some(RelationType::Imports)
+                None
             }
         }
     }
@@ -90,5 +90,66 @@ impl ImpactAnalyzer {
         }
 
         test_files
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::entities::{Entity, EntityType};
+
+    fn make_entity(file_path: &str, name: &str, et: EntityType) -> Entity {
+        Entity::new(et, name.to_string(), file_path.to_string(), 1, 10, None, "rust".to_string())
+    }
+
+    #[test]
+    fn find_relation_unrelated_cross_file_returns_none() {
+        // Regression: the cross-file else branch used to return
+        // RelationType::Imports unconditionally, which made every
+        // entity in the repo show up as an Imports dependent. Now
+        // unrelated files must return None.
+        let changed = make_entity("src/auth/login.rs", "validate", EntityType::Function);
+        let dep = make_entity("src/utils/strings.rs", "trim", EntityType::Function);
+        assert_eq!(ImpactAnalyzer::find_relation(&changed, &dep), None);
+    }
+
+    #[test]
+    fn find_relation_same_module_returns_imports() {
+        let changed = make_entity("src/auth/login.rs", "validate", EntityType::Function);
+        let dep = make_entity("src/auth/session.rs", "load", EntityType::Function);
+        assert_eq!(
+            ImpactAnalyzer::find_relation(&changed, &dep),
+            Some(RelationType::Imports)
+        );
+    }
+
+    #[test]
+    fn find_relation_same_file_calls_when_name_substring() {
+        let changed = make_entity("src/app.rs", "main", EntityType::Function);
+        let dep = make_entity("src/app.rs", "main_inner", EntityType::Function);
+        assert_eq!(
+            ImpactAnalyzer::find_relation(&changed, &dep),
+            Some(RelationType::Calls)
+        );
+    }
+
+    #[test]
+    fn find_relation_same_file_uses_when_no_substring_match() {
+        let changed = make_entity("src/app.rs", "main", EntityType::Function);
+        let dep = make_entity("src/app.rs", "helper", EntityType::Function);
+        assert_eq!(
+            ImpactAnalyzer::find_relation(&changed, &dep),
+            Some(RelationType::Uses)
+        );
+    }
+
+    #[test]
+    fn analyze_unrelated_entity_is_not_a_dependent() {
+        // End-to-end: analyze must not surface the unrelated entity
+        // as a dependent at all.
+        let changed = make_entity("src/auth/login.rs", "validate", EntityType::Function);
+        let unrelated = make_entity("src/utils/strings.rs", "trim", EntityType::Function);
+        let result = ImpactAnalyzer::analyze(&changed, &[changed.clone(), unrelated]);
+        assert!(result.dependents.is_empty(), "unrelated entity must not be a dependent");
     }
 }
