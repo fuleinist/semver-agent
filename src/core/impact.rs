@@ -43,16 +43,21 @@ impl ImpactAnalyzer {
                 Some(RelationType::Uses)
             }
         } else {
-            let entity_mod = std::path::Path::new(&entity.file_path)
-                .file_stem()
+            // Cross-file: treat same parent directory as same Rust module
+            // (e.g. src/auth/login.rs and src/auth/session.rs both in src/auth/).
+            // The previous stem-substring heuristic produced false negatives
+            // for siblings with different stems (login vs session) and false
+            // positives for unrelated files with overlapping stems.
+            let entity_dir = std::path::Path::new(&entity.file_path)
+                .parent()
                 .and_then(|s| s.to_str())
                 .unwrap_or("");
-            let dep_file = std::path::Path::new(&dependent.file_path)
-                .file_stem()
+            let dep_dir = std::path::Path::new(&dependent.file_path)
+                .parent()
                 .and_then(|s| s.to_str())
                 .unwrap_or("");
 
-            if entity_mod == dep_file || entity_mod.to_lowercase().contains(&dep_file.to_lowercase()) {
+            if entity_dir == dep_dir && !entity_dir.is_empty() {
                 Some(RelationType::Imports)
             } else {
                 None
