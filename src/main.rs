@@ -32,10 +32,7 @@ enum Command {
         force: bool,
     },
     #[command(about = "Scan and index current HEAD")]
-    Scan {
-        #[arg(short, help = "Parallel workers")]
-        workers: Option<usize>,
-    },
+    Scan,
     #[command(about = "Entity-level diff between two commits")]
     Diff {
         #[arg(long, help = "Base commit")]
@@ -77,7 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let result: Result<String, Box<dyn std::error::Error>> = match cli.command {
         Command::Init { force } => Ok(init::run(force)?),
-        Command::Scan { workers } => Ok(scan::run(workers)?),
+        Command::Scan => Ok(scan::run()?),
         Command::Diff { from, to } => Ok(diff::run(&from, &to)?),
         Command::Blame { file, name, commit } => Ok(blame::run(&file, &name, commit.as_deref())?),
         Command::Impact { file, name } => Ok(impact::run(&file, &name)?),
