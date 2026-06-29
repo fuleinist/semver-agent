@@ -17,8 +17,7 @@ pub enum ScanCommandError {
     Io(#[from] std::io::Error),
 }
 
-pub fn run(workers: Option<usize>) -> Result<String, ScanCommandError> {
-    let _ = workers;
+pub fn run() -> Result<String, ScanCommandError> {
     let db_path = Path::new(".semver-agent.db");
 
     let db = Database::new(db_path)?;
