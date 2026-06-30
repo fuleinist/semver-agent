@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EntityType {
@@ -142,3 +143,32 @@ pub enum RelationType {
     Implements,
     Calls,
 }
+
+/// A directed import edge: `source_file` imports `target` (a module path).
+/// `imported_names` lists the specific names brought into scope (empty = glob/wildcard).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportEdge {
+    pub id: String,
+    pub source_file: String,
+    pub target: String,
+    pub imported_names: Vec<String>,
+    pub language: String,
+}
+
+impl ImportEdge {
+    pub fn new(
+        source_file: String,
+        target: String,
+        imported_names: Vec<String>,
+        language: String,
+    ) -> Self {
+        use sha2::{Sha256, Digest};
+        let input = format!("{}:{}:{}", source_file, target, imported_names.join(","));
+        let hash = Sha256::digest(input.as_bytes());
+        let id = format!("{:x}", hash)[..16].to_string();
+        Self { id, source_file, target, imported_names, language }
+    }
+}
+
+/// Maps a source file to the set of module paths it imports.
+pub type ImportGraph = HashMap<String, Vec<String>>;

@@ -29,11 +29,14 @@ pub fn run() -> Result<String, ScanCommandError> {
     db.clear_commit(&commit_hash)?;
 
     let scanner = Scanner::new();
-    let entities = scanner.scan_directory(Path::new("."), &["rs", "go", "ts", "tsx", "js", "jsx", "py"])?;
+    let (entities, imports) = scanner.scan_directory(Path::new("."), &["rs", "go", "ts", "tsx", "js", "jsx", "py"])?;
 
     let count = entities.len();
     for entity in &entities {
         db.insert_entity(entity, &commit_hash)?;
+    }
+    for edge in &imports {
+        db.insert_import(edge, &commit_hash)?;
     }
 
     db.set_repo_state("last_scan", &chrono::Utc::now().to_rfc3339())?;
@@ -43,6 +46,7 @@ pub fn run() -> Result<String, ScanCommandError> {
         "status": "scanned",
         "commit": commit_hash,
         "entities_found": count,
+        "imports_found": imports.len(),
         "languages": ["rust", "go", "typescript", "javascript", "python"]
     }).to_string())
 }

@@ -25,14 +25,17 @@ pub fn run(file: &str, name: &str) -> Result<String, ImpactError> {
         .ok_or_else(|| ImpactError::NotFound(format!("{}:{} not found in index", file, name)))?
         .clone();
 
-    let result = ImpactAnalyzer::analyze(&changed_entity, &entities);
+    let imports = db.get_imports_at_commit(&state)?;
+    let import_graph = ImpactAnalyzer::build_import_graph(&imports);
+    let result = ImpactAnalyzer::analyze_with_imports(&changed_entity, &entities, &import_graph);
 
     let dependents = result.dependents.iter().map(|d| {
         json!({
             "file": d.entity.file_path,
             "name": d.entity.entity_name,
             "type": d.entity.entity_type.to_string(),
-            "relation": format!("{:?}", d.relation_type).to_lowercase()
+            "relation": format!("{:?}", d.relation_type).to_lowercase(),
+            "source": if d.file_path == result.entity.file_path { "same_file" } else { "import_graph" }
         })
     }).collect::<Vec<_>>();
 
