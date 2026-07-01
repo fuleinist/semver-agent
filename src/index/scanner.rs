@@ -2,7 +2,7 @@ use std::path::Path;
 use walkdir::WalkDir;
 use thiserror::Error;
 use crate::core::parser::{ParserRegistry, detect_language};
-use crate::core::entities::Entity;
+use crate::core::entities::{Entity, ImportEdge};
 
 #[derive(Error, Debug)]
 pub enum ScanError {
@@ -23,8 +23,9 @@ impl Scanner {
         }
     }
 
-    pub fn scan_directory(&self, dir: &Path, extensions: &[&str]) -> Result<Vec<Entity>, ScanError> {
+    pub fn scan_directory(&self, dir: &Path, extensions: &[&str]) -> Result<(Vec<Entity>, Vec<ImportEdge>), ScanError> {
         let mut entities = Vec::new();
+        let mut imports = Vec::new();
 
         for entry in WalkDir::new(dir)
             .follow_links(true)
@@ -62,9 +63,11 @@ impl Scanner {
 
             let file_entities = self.parser_registry.extract_entities(&source, &relative, language);
             entities.extend(file_entities);
+            let file_imports = self.parser_registry.extract_imports(&source, &relative, language);
+            imports.extend(file_imports);
         }
 
-        Ok(entities)
+        Ok((entities, imports))
     }
 }
 
