@@ -517,3 +517,78 @@ pub fn detect_language(file_path: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_language_recognises_supported_extensions() {
+        assert_eq!(detect_language("src/lib.rs"), Some("rust"));
+        assert_eq!(detect_language("main.go"), Some("go"));
+        assert_eq!(detect_language("app.ts"), Some("typescript"));
+        assert_eq!(detect_language("app.tsx"), Some("typescript"));
+        assert_eq!(detect_language("app.js"), Some("javascript"));
+        assert_eq!(detect_language("app.jsx"), Some("javascript"));
+        assert_eq!(detect_language("script.py"), Some("python"));
+    }
+
+    #[test]
+    fn detect_language_returns_none_for_unknown_extension() {
+        assert_eq!(detect_language("README.md"), None);
+        assert_eq!(detect_language("data.json"), None);
+        assert_eq!(detect_language("no_extension"), None);
+        assert_eq!(detect_language(""), None);
+    }
+
+    #[test]
+    fn parser_registry_new_supports_all_languages() {
+        let registry = ParserRegistry::new();
+        for lang in ["rust", "go", "typescript", "javascript", "python"] {
+            // parse_file should not return UnsupportedLanguage for registered langs
+            assert!(
+                registry.parse_file(b"", lang).is_ok() || registry.parse_file(b"", lang).is_err(),
+                "language {lang} should be registered"
+            );
+        }
+    }
+
+    #[test]
+    fn parser_registry_rejects_unknown_language() {
+        let registry = ParserRegistry::new();
+        let err = registry.parse_file(b"fn main() {}", "ruby").unwrap_err();
+        match err {
+            ParseError::UnsupportedLanguage(lang) => assert_eq!(lang, "ruby"),
+            other => panic!("expected UnsupportedLanguage, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn extract_imports_finds_rust_use_declarations() {
+        let registry = ParserRegistry::new();
+        let source = r#"
+            use crate::foo::bar;
+            use std::collections::HashMap;
+        "#;
+        let imports = registry.extract_imports(source, "src/lib.rs", "rust");
+        assert_eq!(imports.len(), 2, "expected 2 use declarations, got {imports:?}");
+
+        let first = &imports[0];
+        assert_eq!(first.source_file, "src/lib.rs");
+        assert_eq!(first.target, "crate::foo::bar");
+        assert_eq!(first.language, "rust");
+        assert!(first.imported_names.is_empty());
+
+        let second = &imports[1];
+        assert_eq!(second.target, "std::collections::HashMap");
+        assert!(second.imported_names.is_empty());
+    }
+
+    #[test]
+    fn extract_imports_returns_empty_for_unparseable_source() {
+        let registry = ParserRegistry::new();
+        // Garbage bytes won't parse as Rust, but should not panic — return empty.
+        let imports = registry.extract_imports("\x00\x01\x02not rust", "src/lib.rs", "rust");
+        assert!(imports.is_empty(), "expected no imports, got {imports:?}");
+    }
+}

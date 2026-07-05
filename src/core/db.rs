@@ -187,3 +187,124 @@ impl Database {
         Ok(count)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::entities::{Entity, EntityType, ImportEdge};
+    use tempfile::tempdir;
+
+    fn sample_entity(name: &str, file: &str, line: u32) -> Entity {
+        Entity::new(
+            EntityType::Function,
+            name.to_string(),
+            file.to_string(),
+            line,
+            line + 5,
+            Some(format!("fn {name}()")),
+            "rust".to_string(),
+        )
+    }
+
+    #[test]
+    fn init_schema_is_idempotent() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        assert!(db.init_schema().is_ok());
+        // Second call must also succeed (CREATE TABLE IF NOT EXISTS).
+        assert!(db.init_schema().is_ok());
+    }
+
+    #[test]
+    fn insert_and_retrieve_entity_round_trip() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        db.init_schema().unwrap();
+
+        let entity = sample_entity("alpha", "src/lib.rs", 10);
+        db.insert_entity(&entity, "commit-a").unwrap();
+
+        let fetched = db.get_entities_at_commit("commit-a").unwrap();
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(fetched[0].id, entity.id);
+        assert_eq!(fetched[0].entity_name, "alpha");
+        assert_eq!(fetched[0].entity_type, EntityType::Function);
+        assert_eq!(fetched[0].start_line, 10);
+        assert_eq!(fetched[0].end_line, 15);
+        assert_eq!(fetched[0].file_path, "src/lib.rs");
+        assert_eq!(fetched[0].language, "rust");
+    }
+
+    #[test]
+    fn clear_commit_removes_only_target_commit() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        db.init_schema().unwrap();
+
+        db.insert_entity(&sample_entity("a", "src/a.rs", 1), "commit-a").unwrap();
+        db.insert_entity(&sample_entity("b", "src/b.rs", 1), "commit-b").unwrap();
+
+        assert_eq!(db.count_entities().unwrap(), 2);
+        db.clear_commit("commit-a").unwrap();
+        assert_eq!(db.count_entities().unwrap(), 1);
+
+        let remaining = db.get_entities_at_commit("commit-b").unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].entity_name, "b");
+    }
+
+    #[test]
+    fn repo_state_set_and_get_round_trips() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        db.init_schema().unwrap();
+
+        assert_eq!(db.get_repo_state("head").unwrap(), None);
+        db.set_repo_state("head", "abc123").unwrap();
+        assert_eq!(
+            db.get_repo_state("head").unwrap(),
+            Some("abc123".to_string())
+        );
+        // Overwrite
+        db.set_repo_state("head", "def456").unwrap();
+        assert_eq!(
+            db.get_repo_state("head").unwrap(),
+            Some("def456".to_string())
+        );
+    }
+
+    #[test]
+    fn import_insert_and_retrieve_preserves_imported_names() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        db.init_schema().unwrap();
+
+        let edge = ImportEdge::new(
+            "src/lib.rs".to_string(),
+            "std::collections".to_string(),
+            vec!["HashMap".to_string(), "HashSet".to_string()],
+            "rust".to_string(),
+        );
+        db.insert_import(&edge, "commit-a").unwrap();
+
+        let fetched = db.get_imports_at_commit("commit-a").unwrap();
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(fetched[0].source_file, "src/lib.rs");
+        assert_eq!(fetched[0].target, "std::collections");
+        assert_eq!(fetched[0].imported_names, vec!["HashMap", "HashSet"]);
+    }
+
+    #[test]
+    fn count_commits_distinguishes_unique_hashes() {
+        let dir = tempdir().unwrap();
+        let db = Database::new(&dir.path().join("t.db")).unwrap();
+        db.init_schema().unwrap();
+
+        db.insert_entity(&sample_entity("a", "src/a.rs", 1), "commit-a").unwrap();
+        db.insert_entity(&sample_entity("b", "src/b.rs", 1), "commit-a").unwrap();
+        db.insert_entity(&sample_entity("c", "src/c.rs", 1), "commit-b").unwrap();
+
+        assert_eq!(db.count_entities().unwrap(), 3);
+        assert_eq!(db.count_commits().unwrap(), 2);
+    }
+}
